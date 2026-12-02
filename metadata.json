@@ -1,0 +1,6 @@
+{
+  "name": "Peaceful Cafe & Stay — Shilha Village",
+  "description": "Where Mountains Whisper & Souls Rest. In-cafe food ordering and Himalayan homestay sanctuary in Shilha Village, Himachal Pradesh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

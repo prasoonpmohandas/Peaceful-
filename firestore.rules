@@ -1,0 +1,377 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    // Bootstrapped owner admin (pure token check — zero DB reads, safe for allow list)
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'prasoonpmohandas@gmail.com';
+    }
+
+    // Full admin check including /admins registry (used only on get/create/update, never allow list)
+    function isAdmin() {
+      return isBootstrappedAdmin()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Shared bounded order items validation
+    function isValidOrderItems(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 30
+        && items[0] is map
+        && items[0].keys().hasAll(['cartKey', 'itemId', 'categoryId', 'name', 'dietary', 'unitPrice', 'quantity'])
+        && items[0].cartKey is string
+        && items[0].cartKey.size() >= 1
+        && items[0].cartKey.size() <= 200
+        && items[0].itemId is string
+        && items[0].itemId.size() >= 1
+        && items[0].itemId.size() <= 128
+        && items[0].categoryId is string
+        && items[0].categoryId.size() >= 1
+        && items[0].categoryId.size() <= 128
+        && items[0].name is string
+        && items[0].name.size() >= 1
+        && items[0].name.size() <= 120
+        && items[0].dietary is string
+        && items[0].dietary.size() <= 16
+        && items[0].dietary in ['veg', 'non-veg']
+        && items[0].unitPrice is number
+        && items[0].unitPrice >= 0
+        && items[0].unitPrice <= 50000
+        && items[0].quantity is number
+        && items[0].quantity >= 1
+        && items[0].quantity <= 99;
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'photoURL',
+          'defaultTableOrRoom',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 100
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && (!('defaultTableOrRoom' in data) || (data.defaultTableOrRoom is string && data.defaultTableOrRoom.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: CafeOrder (Guest Bill History)
+    function isValidCafeOrder(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'billNumber',
+          'customerName',
+          'tableOrRoom',
+          'notes',
+          'items',
+          'totalAmount',
+          'itemCount',
+          'hasPahadiSpecial',
+          'deliveryMode',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'billNumber',
+          'customerName',
+          'tableOrRoom',
+          'notes',
+          'items',
+          'totalAmount',
+          'itemCount',
+          'hasPahadiSpecial',
+          'deliveryMode',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.billNumber is string
+        && data.billNumber.size() >= 4
+        && data.billNumber.size() <= 32
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 100
+        && data.tableOrRoom is string
+        && data.tableOrRoom.size() <= 80
+        && data.notes is string
+        && data.notes.size() <= 300
+        && isValidOrderItems(data.items)
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && data.totalAmount <= 100000
+        && data.itemCount is number
+        && data.itemCount >= 1
+        && data.itemCount <= 200
+        && data.hasPahadiSpecial is bool
+        && data.deliveryMode is string
+        && data.deliveryMode.size() <= 16
+        && data.deliveryMode in ['live', 'preview']
+        && data.status is string
+        && data.status.size() <= 16
+        && data.status in ['submitted', 'settled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: KitchenOrder (Live Admin Queue)
+    function isValidKitchenOrder(data, orderId) {
+      return data.keys().hasAll([
+          'orderId',
+          'uid',
+          'billNumber',
+          'customerName',
+          'tableOrRoom',
+          'notes',
+          'items',
+          'totalAmount',
+          'itemCount',
+          'hasPahadiSpecial',
+          'deliveryMode',
+          'kitchenStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderId',
+          'uid',
+          'billNumber',
+          'customerName',
+          'tableOrRoom',
+          'notes',
+          'items',
+          'totalAmount',
+          'itemCount',
+          'hasPahadiSpecial',
+          'deliveryMode',
+          'kitchenStatus',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderId is string
+        && isValidId(data.orderId)
+        && data.orderId == orderId
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.billNumber is string
+        && data.billNumber.size() >= 4
+        && data.billNumber.size() <= 32
+        && data.customerName is string
+        && data.customerName.size() >= 1
+        && data.customerName.size() <= 100
+        && data.tableOrRoom is string
+        && data.tableOrRoom.size() <= 80
+        && data.notes is string
+        && data.notes.size() <= 300
+        && isValidOrderItems(data.items)
+        && data.totalAmount is number
+        && data.totalAmount >= 0
+        && data.totalAmount <= 100000
+        && data.itemCount is number
+        && data.itemCount >= 1
+        && data.itemCount <= 200
+        && data.hasPahadiSpecial is bool
+        && data.deliveryMode is string
+        && data.deliveryMode.size() <= 16
+        && data.deliveryMode in ['live', 'preview']
+        && data.kitchenStatus is string
+        && data.kitchenStatus.size() <= 16
+        && data.kitchenStatus in ['new', 'preparing', 'served', 'settled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminRecord
+    function isValidAdminRecord(data, adminUid) {
+      return data.keys().hasAll(['uid', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'createdAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == adminUid
+        && data.role is string
+        && data.role.size() <= 16
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    // Collection: /admins/{adminUid}
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isBootstrappedAdmin() && existing().role == 'admin';
+
+      allow create: if isBootstrappedAdmin()
+        && isValidId(adminUid)
+        && isValidAdminRecord(incoming(), adminUid)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+
+    // Collection: /users/{userId}
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update display profile or remembered table/room
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'defaultTableOrRoom', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Subcollection: /users/{userId}/orders/{orderId}
+      match /orders/{orderId} {
+        allow get: if isValidId(userId)
+          && isValidId(orderId)
+          && ((isOwner(userId) && existing().uid == request.auth.uid) || isAdmin());
+
+        // Secure List Query without get()/exists() overhead
+        allow list: if (isOwner(userId) && existing().uid == request.auth.uid)
+          || (isBootstrappedAdmin() && existing().uid == userId);
+
+        // Master Gate + Static Validation + Temporal Integrity
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isValidCafeOrder(incoming(), userId)
+          && incoming().uid == request.auth.uid
+          && incoming().status == 'submitted'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+
+        // Action-Based Update + Terminal State Locking (Guest or Admin can settle bill)
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(orderId)
+          && isValidCafeOrder(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Owner or Admin marks submitted bill as settled
+            (
+              ((request.auth.uid == userId && existing().uid == request.auth.uid) || isAdmin())
+              && existing().status == 'submitted'
+              && incoming().status == 'settled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+
+        allow delete: if false;
+      }
+    }
+
+    // Collection: /kitchenOrders/{orderId}
+    match /kitchenOrders/{orderId} {
+      allow get: if isValidId(orderId)
+        && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+
+      // Pillar 8: Zero get()/exists() calls in allow list; statically provable via where('kitchenStatus', 'in', [...])
+      allow list: if (isBootstrappedAdmin() && existing().kitchenStatus in ['new', 'preparing', 'served', 'settled'])
+        || (isSignedIn() && existing().uid == request.auth.uid);
+
+      // Verified user submits a live kitchen order (Master Gate verifies user profile exists)
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidKitchenOrder(incoming(), orderId)
+        && incoming().uid == request.auth.uid
+        && incoming().kitchenStatus == 'new'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.uid == request.auth.uid;
+
+      // Action-Based Update: Strictly Admins advance kitchen preparation stages
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidKitchenOrder(incoming(), orderId)
+        && incoming().uid == existing().uid
+        && incoming().orderId == existing().orderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Admin advances active order through kitchen workflow (terminal lock on settled)
+          (
+            isAdmin()
+            && existing().kitchenStatus != 'settled'
+            && incoming().kitchenStatus in ['new', 'preparing', 'served', 'settled']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['kitchenStatus', 'updatedAt'])
+          )
+          // Action: Order owner marks their own bill settled from Bills screen
+          || (
+            existing().uid == request.auth.uid
+            && existing().kitchenStatus != 'settled'
+            && incoming().kitchenStatus == 'settled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['kitchenStatus', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+    }
+  }
+}

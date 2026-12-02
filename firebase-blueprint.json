@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated guest profile storing display name and preferred cafe table or room for faster ordering.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the guest.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Guest display name shown on orders and greeting.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional Google account avatar URL.",
+          "maxLength": 500
+        },
+        "defaultTableOrRoom": {
+          "type": "string",
+          "description": "Optional remembered cafe table or room label for quick checkout.",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "CafeOrder": {
+      "title": "CafeOrder",
+      "description": "A submitted in-cafe food order and bill receipt saved for order history, bill tracking, and personalized reorder suggestions.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the guest who placed the order.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "billNumber": {
+          "type": "string",
+          "description": "Human-readable bill reference number (e.g. PCS-261130-4821).",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Guest name sent to the kitchen.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tableOrRoom": {
+          "type": "string",
+          "description": "Optional table number or homestay room name.",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional special preparation instructions for the kitchen.",
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1 to 30) of ordered cafe dishes with portion, sauce, add-ons, unit price, and quantity."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total estimated bill amount in INR."
+        },
+        "itemCount": {
+          "type": "number",
+          "description": "Total dish quantity count in this order."
+        },
+        "hasPahadiSpecial": {
+          "type": "boolean",
+          "description": "Whether the order includes a slow-cooked Pahadi specialty."
+        },
+        "deliveryMode": {
+          "type": "string",
+          "enum": ["live", "preview"],
+          "description": "Whether the kitchen notification went out live via Telegram or in preview mode."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["submitted", "settled"],
+          "description": "Order bill state: submitted to kitchen or marked settled at the cafe."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "billNumber",
+        "customerName",
+        "tableOrRoom",
+        "notes",
+        "items",
+        "totalAmount",
+        "itemCount",
+        "hasPahadiSpecial",
+        "deliveryMode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "KitchenOrder": {
+      "title": "KitchenOrder",
+      "description": "Live kitchen order queue entry mirrored for the Admin Kitchen Dashboard and AI voice announcements.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Deterministic order document ID matching the guest's order ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the user who submitted this kitchen order.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "billNumber": {
+          "type": "string",
+          "description": "Human-readable bill reference number.",
+          "minLength": 4,
+          "maxLength": 32
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Guest name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "tableOrRoom": {
+          "type": "string",
+          "description": "Table or room location.",
+          "maxLength": 80
+        },
+        "notes": {
+          "type": "string",
+          "description": "Special kitchen instructions.",
+          "maxLength": 300
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded list (1 to 30) of ordered cafe items."
+        },
+        "totalAmount": {
+          "type": "number",
+          "description": "Total bill amount in INR."
+        },
+        "itemCount": {
+          "type": "number",
+          "description": "Total dish quantity count."
+        },
+        "hasPahadiSpecial": {
+          "type": "boolean",
+          "description": "Flag indicating slow-cooked Pahadi specialty."
+        },
+        "deliveryMode": {
+          "type": "string",
+          "enum": ["live", "preview"],
+          "description": "Telegram dispatch mode."
+        },
+        "kitchenStatus": {
+          "type": "string",
+          "enum": ["new", "preparing", "served", "settled"],
+          "description": "Live kitchen preparation stage."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when order arrived in kitchen."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest kitchen status transition."
+        }
+      },
+      "required": [
+        "orderId",
+        "uid",
+        "billNumber",
+        "customerName",
+        "tableOrRoom",
+        "notes",
+        "items",
+        "totalAmount",
+        "itemCount",
+        "hasPahadiSpecial",
+        "deliveryMode",
+        "kitchenStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized cafe staff admin record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authorized admin.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"],
+          "description": "Admin role marker."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private guest profile document keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CafeOrder" },
+      "description": "Subcollection of saved cafe orders and bills belonging strictly to the parent user."
+    },
+    "/kitchenOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/KitchenOrder" },
+      "description": "Live cafe kitchen order queue accessible to authorized admins for real-time order fulfillment and AI voice alerts."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted role registry for cafe staff admins."
+    }
+  }
+}
